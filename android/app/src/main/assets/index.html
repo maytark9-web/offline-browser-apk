@@ -766,6 +766,11 @@
       renderTabs();
     });
 
+    /* لو الصفحة اتقفلت أو اتعمل reload وسايب تعديل مكتوب، احفظه بدل ما يضيع */
+    window.addEventListener('beforeunload', () => {
+      commitEditor();
+    });
+
     /* الثيم: كروم نهار / ليل */
     const THEME_KEY = 'offline_browser_theme';
 
@@ -778,6 +783,7 @@
 
     $('themeToggle').onclick = () => {
       applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+      $('menuPop').hidden = true;
     };
     $('menuBtn').onclick = (e) => {
       e.stopPropagation();
