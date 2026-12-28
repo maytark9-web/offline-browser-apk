@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>كروم أوفلاين — متصفح الملفات المحلي</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon-192.png" sizes="192x192" type="image/png" />
+  <link rel="apple-touch-icon" href="./icon-180.png" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="كروم أوفلاين" />
+  <script>try{if(localStorage.getItem('offline_browser_theme')==='dark')document.documentElement.dataset.theme='dark';}catch(e){}</script>
+  <style>
+    :root {
+      color-scheme: light;
+      --strip: #dee1e6;
+      --toolbar: #dee1e6;
+      --panel: #f1f3f4;
+      --surface: #ffffff;
+      --surface-2: #f8f9fa;
+      --hover: rgba(32, 33, 36, 0.07);
+      --border: #dadce0;
+      --border-strong: #c4c7cc;
+      --text: #202124;
+      --muted: #5f6368;
+      --accent: #1a73e8;
+      --accent-soft: #e8f0fe;
+      --accent-2: #188038;
+      --danger: #d93025;
+      --editor-bg: #f8f9fa;
+      --editor-text: #202124;
+      --shadow: 0 1px 2px rgba(60, 64, 67, 0.3), 0 2px 6px 2px rgba(60, 64, 67, 0.15);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --strip: #202124;
+      --toolbar: #35363a;
+      --panel: #292a2d;
+      --surface: #35363a;
+      --surface-2: #3c4043;
+      --hover: rgba(232, 234, 237, 0.09);
+      --border: #3c4043;
+      --border-strong: #4a4d51;
+      --text: #e8eaed;
+      --muted: #9aa0a6;
+      --accent: #8ab4f8;
+      --accent-soft: rgba(138, 180, 248, 0.16);
+      --accent-2: #81c995;
+      --danger: #f28b82;
+      --editor-bg: #202124;
+      --editor-text: #e8eaed;
+      --shadow: 0 1px 3px rgba(0, 0, 0, 0.55), 0 4px 10px 3px rgba(0, 0, 0, 0.4);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      background: var(--panel); color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Tahoma, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; width: 100vw; }
+
+    /* شريط التبويبات: تبويبات متساوية العرض بتلتقي بشريط الأدوات */
+    .tabs-bar {
+      display: flex; align-items: flex-end; gap: 4px; padding: 8px 10px 0;
+      background: var(--strip); border-bottom: 1px solid var(--border-strong); overflow-x: auto;
+    }
+    .tab {
+      position: relative; display: flex; align-items: center; gap: 8px;
+      flex: 1 1 0; min-width: 92px; max-width: 240px; height: 34px; padding: 0 8px 0 10px;
+      background: transparent; color: var(--muted); border: none; cursor: pointer;
+      font: inherit; font-size: 12.5px; white-space: nowrap;
+      border-radius: 9px 9px 0 0;
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px));
+    }
+    .tab:hover { background: rgba(255, 255, 255, 0.55); color: var(--text); }
+    .tab.active { background: var(--surface); color: var(--text); margin-bottom: -1px; padding-bottom: 1px; }
+    :root[data-theme="dark"] .tab:hover { background: rgba(255, 255, 255, 0.08); }
+    .tab .favicon { width: 16px; height: 16px; flex: 0 0 16px; color: var(--muted); }
+    .tab.active .favicon { color: var(--accent); }
+    .tab .tab-title { overflow: hidden; text-overflow: ellipsis; }
+    .tab .close-tab {
+      margin-inline-start: auto; width: 18px; height: 18px; flex: 0 0 18px;
+      display: grid; place-items: center; border: none; border-radius: 50%;
+      background: transparent; color: inherit; font-size: 14px; line-height: 1;
+      cursor: pointer; opacity: 0;
+    }
+    .tab:hover .close-tab, .tab.active .close-tab { opacity: 1; }
+    .tab .close-tab:hover { background: var(--hover); }
+    .new-tab-btn {
+      flex: 0 0 auto; width: 30px; height: 30px; margin-bottom: 2px;
+      border: none; border-radius: 50%; background: transparent; color: var(--muted);
+      font-size: 18px; line-height: 1; cursor: pointer;
+    }
+    .new-tab-btn:hover { background: var(--hover); color: var(--text); }
+
+    /* شريط الأدوات: رجوع/تقدم/تحديث، الحبة، وبعدها الأزرار والقائمة */
+    .toolbar {
+      display: flex; align-items: center; gap: 6px; padding: 7px 10px;
+      background: var(--toolbar); border-bottom: 1px solid var(--border);
+      position: relative; z-index: 20;
+    }
+    .btn {
+      background: transparent; color: var(--text); border: 1px solid transparent;
+      border-radius: 16px; padding: 6px 11px; font: inherit; font-size: 13px;
+      cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover { background: var(--hover); }
+    .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .btn.icon { width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 16px; line-height: 1; }
+    .btn.primary { background: var(--accent); color: #ffffff; }
+    .btn.primary:hover { background: var(--accent); filter: brightness(1.07); }
+    :root[data-theme="dark"] .btn.primary { color: #202124; }
+    .btn.danger { color: var(--danger); }
+
+    .omnibox-wrap { position: relative; flex: 1; min-width: 140px; }
+    .omnibox-pill {
+      display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+    }
+    .omnibox-pill:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .omnibox-pill .omni-icon { width: 16px; height: 16px; flex: 0 0 16px; color: var(--muted); }
+    .omnibox {
+      flex: 1; min-width: 0; padding: 0; background: transparent; border: none; outline: none;
+      color: var(--text); font: inherit; font-size: 13.5px;
+    }
+    .omnibox::placeholder { color: var(--muted); }
+
+    .suggestions {
+      position: absolute; top: calc(100% + 6px); inset-inline: 0;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      max-height: 280px; overflow-y: auto; display: none; padding: 6px;
+      box-shadow: var(--shadow); z-index: 50;
+    }
+    .suggestions.open { display: block; }
+    .suggestion-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 13px;
+    }
+    .suggestion-item:hover { background: var(--hover); }
+
+    .menu {
+      position: absolute; top: calc(100% - 2px); inset-inline-end: 10px; min-width: 210px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: var(--shadow); padding: 6px; z-index: 60;
+    }
+    .menu[hidden] { display: none; }
+    .menu-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+      padding: 9px 10px; border: none; border-radius: 8px; background: transparent;
+      color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: start;
+    }
+    .menu-item:hover { background: var(--hover); }
+    .menu-item .state { color: var(--muted); font-size: 12px; }
+
+    /* منطقة العمل */
+    .workspace { display: grid; grid-template-columns: 260px 1fr; flex: 1; min-height: 0; }
+    .sidebar {
+      background: var(--panel); border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .sidebar-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600;
+    }
+    .file-list { overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+    .file-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 9px 10px; cursor: pointer;
+    }
+    .file-card:hover { background: var(--surface-2); }
+    .file-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .file-name { font-size: 13px; font-weight: 600; word-break: break-word; }
+    .file-meta {
+      font-size: 11px; color: var(--muted); margin-top: 4px;
+      display: flex; justify-content: space-between; gap: 8px;
+    }
+
+    .viewer-area { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; background: var(--panel); }
+    .viewer-bar {
+      display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+      background: var(--panel); border-bottom: 1px solid var(--border); flex-wrap: wrap;
+    }
+    .viewer-content { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; background: var(--surface); }
+    .viewer-content.preview-only { grid-template-columns: 1fr; }
+    .viewer-content.code-only { grid-template-columns: 1fr; }
+
+    textarea.code-editor {
+      width: 100%; height: 100%; background: var(--editor-bg); color: var(--editor-text);
+      border: none; border-inline-end: 1px solid var(--border); padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; line-height: 1.55;
+      resize: none; outline: none; direction: ltr; text-align: left;
+    }
+    iframe.preview-frame { width: 100%; height: 100%; border: none; background: #ffffff; }
+
+    /* وضع ملء الشاشة بدون حجب التفاعل داخل iframe */
+    body.fullscreen-preview .tabs-bar,
+    body.fullscreen-preview .toolbar,
+    body.fullscreen-preview .sidebar,
+    body.fullscreen-preview .viewer-bar,
+    body.fullscreen-preview .code-editor { display: none !important; }
+
+    body.fullscreen-preview .workspace,
+    body.fullscreen-preview .viewer-area,
+    body.fullscreen-preview .viewer-content {
+      display: block; width: 100vw; height: 100vh; margin: 0; padding: 0;
+    }
+    body.fullscreen-preview iframe.preview-frame { width: 100vw; height: 100vh; }
+
+    /* زر الخروج من ملء الشاشة */
+    .exit-hotspot {
+      display: none; position: fixed; top: 0; left: 50%; transform: translateX(-50%);
+      z-index: 9999; background: var(--surface); color: var(--text);
+      border: 1px solid var(--border); border-top: none; border-radius: 0 0 12px 12px;
+      padding: 10px 16px; font: inherit; font-size: 13px; cursor: pointer;
+      min-height: 40px; opacity: 0.55; box-shadow: var(--shadow); transition: opacity 0.2s;
+    }
+    .exit-hotspot:hover, .exit-hotspot:focus-visible { opacity: 1; }
+    body.fullscreen-preview .exit-hotspot { display: block; }
+
+    .fs-toast {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: var(--text); color: var(--surface); padding: 9px 16px;
+      border-radius: 999px; font-size: 13px; z-index: 10000; display: none;
+      box-shadow: var(--shadow);
+    }
+    .fs-toast.show { display: block; }
+
+    @media (max-width: 768px) {
+      .workspace { grid-template-columns: 1fr; }
+      .sidebar { max-height: 150px; border-left: none; border-bottom: 1px solid var(--border); }
+      .viewer-content { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
+      .toolbar { flex-wrap: wrap; }
+      .omnibox-wrap { order: -1; flex: 1 0 100%; min-width: 0; }
+      .viewer-bar { padding: 6px 8px; }
+      .btn { padding: 8px 10px; }
+      .btn.icon { padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="tabs-bar" id="tabsBar"></div>
+
+    <div class="toolbar">
+      <button class="btn icon" id="backBtn" title="رجوع">←</button>
+      <button class="btn icon" id="forwardBtn" title="تقدم">→</button>
+      <button class="btn icon" id="reloadBtn" title="تحديث">↻</button>
+
+      <div class="omnibox-wrap">
+        <div class="omnibox-pill">
+          <svg class="omni-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16.2 16.2 20.5 20.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input class="omnibox" id="omnibox" placeholder="اكتب اسم الملف أو الكود للبحث والفتح..." autocomplete="off" />
+        </div>
+        <div class="suggestions" id="suggestions"></div>
+      </div>
+
+      <button class="btn primary" id="newFileBtn">+ ملف</button>
+      <button class="btn" id="importBtn">استيراد</button>
+      <button class="btn" id="exportBtn">تصدير</button>
+      <button class="btn icon" id="menuBtn" title="القائمة" aria-haspopup="true" aria-expanded="false">⋮</button>
+      <div class="menu" id="menuPop" hidden>
+        <button class="menu-item" id="themeToggle" type="button">
+          <span>الوضع الليلي</span>
+          <span class="state" id="themeState">متوقف</span>
+        </button>
+      </div>
+      <input type="file" id="fileInput" multiple hidden />
+    </div>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <span>ملفاتي الأوفلاين</span>
+          <span id="storageBadge" style="color:var(--accent-2);font-size:11px;">محلي</span>
+        </div>
+        <div class="file-list" id="fileList"></div>
+      </aside>
+
+      <main class="viewer-area">
+        <div class="viewer-bar">
+          <button class="btn primary" id="previewBtn" title="نقرة: معاينة | نقرتان: ملء الشاشة">المعاينة</button>
+          <button class="btn" id="fsBtn" title="ملء الشاشة">⛶</button>
+          <button class="btn" id="splitBtn">مقسّم</button>
+          <button class="btn" id="codeBtn">الكود</button>
+          <button class="btn" id="saveBtn">حفظ التعديل</button>
+          <button class="btn" id="downloadBtn">تنزيل</button>
+          <button class="btn danger" id="deleteBtn">حذف</button>
+          <span id="activeName" style="margin-right:auto;font-size:13px;color:var(--muted);"></span>
+        </div>
+
+        <div class="viewer-content" id="viewerContent">
+          <textarea class="code-editor" id="codeEditor" spellcheck="false"></textarea>
+          <iframe class="preview-frame" id="previewFrame" sandbox="allow-scripts allow-forms allow-modals"></iframe>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <button class="exit-hotspot" id="exitHotspot" title="خروج من ملء الشاشة">خروج من ملء الشاشة</button>
+  <div class="fs-toast" id="fsToast">ملء الشاشة نشط — اضغط زر الخروج بالأعلى أو 3 نقرات على الحافة / ESC</div>
+
+  <script>
+    const STORAGE_KEY = 'offline_browser_files_v2';
+    const DEFAULT_FILES = [
+      {
+        id: 'calc-html',
+        name: 'آلة-حاسبة.html',
+        type: 'text/html',
+        content: `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><style>body{font-family:sans-serif;background:#0f172a;color:#fff;display:grid;place-items:center;height:100vh;margin:0}.box{background:#1e293b;padding:24px;border-radius:16px;width:280px}input,button{width:100%;padding:10px;margin:6px 0;border-radius:8px;border:none;font-size:16px}button{background:#38bdf8;color:#0f172a;font-weight:bold;cursor:pointer}</style></head><body><div class="box"><h3>آلة حاسبة أوفلاين</h3><input id="a" type="number" value="12"><input id="b" type="number" value="8"><button onclick="out.textContent='الناتج: '+(+a.value+ +b.value)">اجمع</button><div id="out"></div></div></body></html>`
+      },
+      {
+        id: 'notes-txt',
+        name: 'ملاحظات.txt',
+        type: 'text/plain',
+        content: 'ملاحظات سريعة تعمل بدون إنترنت.\nاكتب اسم الملف في شريط البحث فوق للوصول إليه فوراً.'
+      }
+    ];
+
+    let files = [];
+    let tabs = [{ id: 't1', fileId: 'calc-html', history: ['calc-html'], index: 0 }];
+    let activeTabId = 't1';
+    let viewMode = 'split';
+    let isFullscreenPreview = false;
+    let tapTimes = [];
+
+    const $ = (id) => document.getElementById(id);
+
+    /* سطرين بيتحقنوا في نسخة المعاينة بس: بيبلّغوا الصفحة الأم بكل نقرة/لمسة */
+    const TAP_BRIDGE = '<script>(function(){function send(){try{parent.postMessage({__ocTap:1},\'*\');}catch(e){}}' +
+      'document.addEventListener("click",send,true);document.addEventListener("touchstart",send,true);})();<\/script>';
+
+    function withTapBridge(html) {
+      const at = html.toLowerCase().lastIndexOf('</body>');
+      return at === -1 ? html + TAP_BRIDGE : html.slice(0, at) + TAP_BRIDGE + html.slice(at);
+    }
+
+    function cloneDefaults() {
+      return DEFAULT_FILES.map((f) => ({ ...f }));
+    }
+
+    function loadFiles() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length) return parsed;
+        }
+      } catch (_) {}
+      return cloneDefaults();
+    }
+
+    function saveFiles() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(files));
+        setStorageBadge('محلي', 'var(--accent-2)');
+        return true;
+      } catch (_) {
+        setStorageBadge('المساحة ممتلئة — نزّل نسخة', '#fca5a5');
+        return false;
+      }
+    }
+
+    function setStorageBadge(text, color) {
+      const badge = $('storageBadge');
+      if (!badge) return;
+      badge.textContent = text;
+      badge.style.color = color;
+    }
+
+    function currentTab() { return tabs.find((t) => t.id === activeTabId) || tabs[0]; }
+    function currentFile() {
+      const tab = currentTab();
+      return files.find((f) => f.id === tab?.fileId) || files[0] || null;
+    }
+
+    /* الملف اللي المحرّر شايل نصّه فعلاً */
+    let editorFileId = null;
+
+    function isDirty(file) {
+      if (!file || file.id !== editorFileId) return false;
+      return $('codeEditor').value !== file.content;
+    }
+
+    function updateDirtyLabel() {
+      const file = currentFile();
+      $('activeName').textContent = (file ? file.name : 'لا يوجد ملف') + (isDirty(file) ? ' ● غير محفوظ' : '');
+    }
+
+    /* قبل أي تنقّل: احفظ اللي مكتوب في المحرّر جوه ملفه */
+    function commitEditor() {
+      const file = currentFile();
+      if (!file || editorFileId !== file.id) return;
+      const value = $('codeEditor').value;
+      if (value !== file.content) {
+        file.content = value;
+        saveFiles();
+      }
+    }
+
+    function renderTabs() {
+      const bar = $('tabsBar');
+      bar.innerHTML = '';
+      tabs.forEach((tab) => {
+        const file = files.find((f) => f.id === tab.fileId);
+        const el = document.createElement('div');
+        el.className = 'tab' + (tab.id === activeTabId ? ' active' : '');
+        const icon = document.createElement('span');
+        icon.className = 'favicon';
+        icon.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 1.6h5.1L12.6 5v9.4H4z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M9 1.7v3.4h3.5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
+        const label = document.createElement('span');
+        label.className = 'tab-title';
+        label.textContent = (file ? file.name : 'تبويب جديد') + (file && isDirty(file) ? ' ●' : '');
+        el.appendChild(icon);
+        el.appendChild(label);
+        if (tabs.length > 1) {
+          const close = document.createElement('button');
+          close.className = 'close-tab';
+          close.textContent = '×';
+          close.onclick = (e) => {
+            e.stopPropagation();
+            if (tab.id === activeTabId) commitEditor();
+            tabs = tabs.filter((t) => t.id !== tab.id);
+            if (activeTabId === tab.id) activeTabId = tabs[0].id;
+            renderAll();
+          };
+          el.appendChild(close);
+        }
+        el.onclick = () => { commitEditor(); activeTabId = tab.id; renderAll(); };
+        bar.appendChild(el);
+      });
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'new-tab-btn';
+      addBtn.textContent = '+';
+      addBtn.onclick = () => {
+        commitEditor();
+        const id = 't' + Date.now();
+        const firstId = files[0]?.id || null;
+        tabs.push({ id, fileId: firstId, history: firstId ? [firstId] : [], index: 0 });
+        activeTabId = id;
+        renderAll();
+      };
+      bar.appendChild(addBtn);
+    }
+
+    function renderFileList(filter = '') {
+      const list = $('fileList');
+      list.innerHTML = '';
+      const q = (filter || '').trim().toLowerCase();
+      const activeFile = currentFile();
+      const matched = files.filter((f) => !q || f.name.toLowerCase().includes(q) || (f.content || '').toLowerCase().includes(q));
+
+      if (!matched.length) {
+        const empty = document.createElement('div');
+        empty.className = 'file-meta';
+        empty.style.padding = '10px 4px';
+        empty.textContent = files.length ? 'لا يوجد ملف مطابق للبحث' : 'مفيش ملفات — اضغط «+ ملف» أو «استيراد»';
+        list.appendChild(empty);
+        return;
+      }
+
+      matched.forEach((f) => {
+        const card = document.createElement('div');
+        card.className = 'file-card' + (activeFile && activeFile.id === f.id ? ' active' : '');
+        const name = document.createElement('div');
+        name.className = 'file-name';
+        name.textContent = f.name;
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        const type = document.createElement('span');
+        type.textContent = f.type || 'file';
+        const size = document.createElement('span');
+        size.textContent = (f.content || '').length + ' حرف';
+        meta.appendChild(type);
+        meta.appendChild(size);
+        card.appendChild(name);
+        card.appendChild(meta);
+        card.onclick = () => openFileInTab(f.id);
+        list.appendChild(card);
+      });
+    }
+
+    function openFileInTab(fileId) {
+      commitEditor();
+      const tab = currentTab();
+      if (!tab) return;
+      if (tab.history[tab.index] !== fileId) {
+        tab.history = tab.history.slice(0, tab.index + 1);
+        tab.history.push(fileId);
+        tab.index = tab.history.length - 1;
+      }
+      tab.fileId = fileId;
+      renderAll();
+    }
+
+    let lastPreviewKey = null;
+    let reloadTick = 0;
+
+    function renderViewer(forceReload) {
+      const file = currentFile();
+      const vc = $('viewerContent');
+      vc.className = 'viewer-content' + (viewMode === 'preview' ? ' preview-only' : viewMode === 'code' ? ' code-only' : '');
+
+      if (!file) {
+        editorFileId = null;
+        $('activeName').textContent = 'لا يوجد ملف';
+        if ($('codeEditor').value) $('codeEditor').value = '';
+        if (lastPreviewKey !== '') { $('previewFrame').srcdoc = ''; lastPreviewKey = ''; }
+        return;
+      }
+
+      updateDirtyLabel();
+      if ($('codeEditor').value !== file.content) $('codeEditor').value = file.content;
+      editorFileId = file.id;
+
+      const isHtml = file.name.toLowerCase().endsWith('.html') || file.name.toLowerCase().endsWith('.htm') || (file.type || '').includes('html');
+      let doc;
+      if (isHtml) {
+        doc = withTapBridge(file.content);
+      } else {
+        const safe = file.content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        doc = `<pre style="padding:18px;font-family:monospace;white-space:pre-wrap;margin:0;">${safe}</pre>`;
+      }
+
+      /* نفس المحتوى = متلمسش srcdoc، عشان المعاينة متعملش reload وتضيّع حالتها */
+      const key = file.id + '::' + file.content;
+      if (forceReload || key !== lastPreviewKey) {
+        /* نفس النص مش بيعمل reload، فبنزوّد تعليق صغير لما حد يضغط «تحديث» */
+        $('previewFrame').srcdoc = forceReload ? doc + '<!--reload-' + (++reloadTick) + '-->' : doc;
+        lastPreviewKey = key;
+      }
+    }
+
+    function renderAll() {
+      renderTabs();
+      renderFileList($('omnibox').value);
+      renderViewer();
+    }
+
+    function enterFullscreenPreview() {
+      if (isFullscreenPreview) return;
+      commitEditor();
+      viewMode = 'preview';
+      isFullscreenPreview = true;
+      document.body.classList.add('fullscreen-preview');
+      $('fsToast').classList.add('show');
+      renderViewer();
+      setTimeout(() => $('fsToast').classList.remove('show'), 2800);
+    }
+
+    function exitFullscreenPreview() {
+      isFullscreenPreview = false;
+      viewMode = 'split';
+      tapTimes = [];
+      document.body.classList.remove('fullscreen-preview');
+      $('fsToast').classList.remove('show');
+      renderViewer();
+    }
+
+    function registerEdgeTap() {
+      if (!isFullscreenPreview) return;
+      const now = Date.now();
+      tapTimes = tapTimes.filter((t) => now - t < 800);
+      tapTimes.push(now);
+      if (tapTimes.length >= 3) exitFullscreenPreview();
+    }
+
+    $('previewBtn').addEventListener('click', () => { commitEditor(); viewMode = 'preview'; renderViewer(); });
+    $('previewBtn').addEventListener('dblclick', (e) => { e.preventDefault(); enterFullscreenPreview(); });
+    $('fsBtn').addEventListener('click', enterFullscreenPreview);
+    $('exitHotspot').addEventListener('click', exitFullscreenPreview);
+    $('exitHotspot').addEventListener('touchend', (e) => { e.preventDefault(); exitFullscreenPreview(); });
+    /* النقرات جوه المعاينة مش بتوصل للصفحة الأم، فالنسخة اللي بتتحقن في الـ iframe
+       بتبعت «نقرة» للصفحة الأم — والملف اللي بيتحفظ عندك مبيتلمسش */
+    window.addEventListener('message', (e) => {
+      if (!isFullscreenPreview) return;
+      if (!e.data || e.data.__ocTap !== 1) return;
+      if (e.source !== $('previewFrame').contentWindow) return;
+      registerEdgeTap();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.omnibox-wrap')) $('suggestions').classList.remove('open');
+      if (!e.target.closest('#menuPop') && !e.target.closest('#menuBtn')) $('menuPop').hidden = true;
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isFullscreenPreview) exitFullscreenPreview();
+    });
+
+    $('splitBtn').onclick = () => { commitEditor(); viewMode = 'split'; renderViewer(); };
+    $('codeBtn').onclick = () => { commitEditor(); viewMode = 'code'; renderViewer(); };
+
+    $('saveBtn').onclick = () => {
+      if (!currentFile()) return;
+      commitEditor();
+      renderTabs();
+      renderFileList($('omnibox').value);
+      renderViewer(true);
+    };
+
+    $('downloadBtn').onclick = () => {
+      commitEditor();
+      const file = currentFile();
+      if (!file) return;
+      const blob = new Blob([file.content], { type: file.type || 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = file.name; a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    $('deleteBtn').onclick = () => {
+      const file = currentFile();
+      if (!file) return;
+      if (!confirm('حذف «' + file.name + '» نهائياً؟')) return;
+      files = files.filter((f) => f.id !== file.id);
+      editorFileId = null;
+      tabs.forEach((t) => {
+        t.history = t.history.filter((id) => id !== file.id);
+        if (!t.history.length && files[0]) t.history = [files[0].id];
+        t.index = Math.min(t.index, Math.max(0, t.history.length - 1));
+        if (t.fileId === file.id) t.fileId = t.history[t.index] || files[0]?.id || null;
+      });
+      saveFiles();
+      renderAll();
+    };
+
+    $('newFileBtn').onclick = () => {
+      const name = prompt('اسم الملف الجديد (مثال: صفحة.html):', 'صفحة.html');
+      if (!name) return;
+      const clean = name.trim();
+      const file = {
+        id: 'f_' + Date.now(),
+        name: clean,
+        type: clean.endsWith('.html') ? 'text/html' : 'text/plain',
+        content: clean.endsWith('.html') ? '<!DOCTYPE html><html lang="ar" dir="rtl"><body><h1>مرحباً</h1></body></html>' : ''
+      };
+      files.unshift(file);
+      saveFiles();
+      openFileInTab(file.id);
+    };
+
+    $('importBtn').onclick = () => $('fileInput').click();
+    $('fileInput').onchange = async (e) => {
+      const picked = Array.from(e.target.files);
+      e.target.value = '';
+      if (!picked.length) return;
+      commitEditor();
+
+      const texts = [];
+      for (const f of picked) texts.push(await f.text());
+
+      /* ملف «تصدير»؟ نرجّع اللي جواه بدل ما نحطه كملف نص */
+      if (picked.length === 1 && /\.json$/i.test(picked[0].name)) {
+        try {
+          const parsed = JSON.parse(texts[0]);
+          const looksLikeBackup = Array.isArray(parsed) && parsed.length && parsed.every((f) => f && f.id && f.name && typeof f.content === 'string');
+          if (looksLikeBackup && confirm('الملف ده نسخة احتياطية فيها ' + parsed.length + ' ملف. استعادتها؟')) {
+            parsed.forEach((f) => { if (!files.some((x) => x.id === f.id)) files.push(f); });
+            saveFiles();
+            renderAll();
+            return;
+          }
+        } catch (_) {}
+      }
+
+      const added = [];
+      picked.forEach((f, i) => {
+        const item = {
+          id: 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          name: f.name, type: f.type || 'text/plain', content: texts[i]
+        };
+        added.push(item);
+        files.unshift(item);
+      });
+      saveFiles();
+      if (added[0]) openFileInTab(added[0].id);
+    };
+
+    $('exportBtn').onclick = () => {
+      commitEditor();
+      const blob = new Blob([JSON.stringify(files, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'offline-browser-backup.json'; a.click();
+      URL.revokeObjectURL(url);
+    };
+
+    $('backBtn').onclick = () => {
+      commitEditor();
+      const tab = currentTab();
+      if (tab && tab.index > 0) { tab.index--; tab.fileId = tab.history[tab.index]; renderAll(); }
+    };
+    $('forwardBtn').onclick = () => {
+      commitEditor();
+      const tab = currentTab();
+      if (tab && tab.index < tab.history.length - 1) { tab.index++; tab.fileId = tab.history[tab.index]; renderAll(); }
+    };
+    $('reloadBtn').onclick = () => renderViewer(true);
+
+    const omnibox = $('omnibox');
+    const suggestions = $('suggestions');
+
+    function updateSuggestions() {
+      const q = omnibox.value.trim().toLowerCase();
+      if (!q) { suggestions.classList.remove('open'); suggestions.innerHTML = ''; return; }
+      const matches = files.filter((f) => f.name.toLowerCase().includes(q) || (f.content || '').toLowerCase().includes(q));
+      suggestions.innerHTML = '';
+      if (!matches.length) {
+        const empty = document.createElement('div');
+        empty.className = 'suggestion-item';
+        empty.style.cursor = 'default';
+        const label = document.createElement('span');
+        label.textContent = 'لا توجد ملفات مطابقة';
+        empty.appendChild(label);
+        suggestions.appendChild(empty);
+      } else {
+        matches.forEach((f) => {
+          const item = document.createElement('div');
+          item.className = 'suggestion-item';
+          const name = document.createElement('span');
+          name.textContent = f.name;
+          const hint = document.createElement('span');
+          hint.style.cssText = 'color:var(--muted);font-size:12px;';
+          hint.textContent = 'فتح';
+          item.appendChild(name);
+          item.appendChild(hint);
+          item.onclick = () => {
+            omnibox.value = '';
+            suggestions.classList.remove('open');
+            openFileInTab(f.id);
+          };
+          suggestions.appendChild(item);
+        });
+      }
+      suggestions.classList.add('open');
+    }
+
+    omnibox.addEventListener('input', () => { updateSuggestions(); renderFileList(omnibox.value); });
+    omnibox.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { suggestions.classList.remove('open'); omnibox.blur(); return; }
+      if (e.key === 'Enter') {
+        const q = omnibox.value.trim().toLowerCase();
+        const match = files.find((f) => !q || f.name.toLowerCase().includes(q) || (f.content || '').toLowerCase().includes(q));
+        if (match) {
+          omnibox.value = '';
+          suggestions.classList.remove('open');
+          openFileInTab(match.id);
+        }
+      }
+    });
+
+    $('codeEditor').addEventListener('input', () => {
+      updateDirtyLabel();
+      renderTabs();
+    });
+
+    /* الثيم: كروم نهار / ليل */
+    const THEME_KEY = 'offline_browser_theme';
+
+    function applyTheme(theme) {
+      const dark = theme === 'dark';
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      $('themeState').textContent = dark ? 'مفعّل' : 'متوقف';
+      try { localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light'); } catch (_) {}
+    }
+
+    $('themeToggle').onclick = () => {
+      applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+    };
+    $('menuBtn').onclick = (e) => {
+      e.stopPropagation();
+      const pop = $('menuPop');
+      pop.hidden = !pop.hidden;
+      $('menuBtn').setAttribute('aria-expanded', String(!pop.hidden));
+    };
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+
+    /* يشتغل أوفلاين بعد أول زيارة */
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    /* الإقلاع */
+    files = loadFiles();
+    if (!files.length) files = cloneDefaults();
+    if (!files.some((f) => f.id === tabs[0].fileId) && files[0]) {
+      tabs[0].fileId = files[0].id;
+      tabs[0].history = [files[0].id];
+    }
+    renderAll();
+  </script>
+</body>
+</html>
